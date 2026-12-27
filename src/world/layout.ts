@@ -47,6 +47,28 @@ export const PLAYER_SPAWN = {
   z: 12.2,
 };
 
+export interface MapLandmark {
+  id: string;
+  label: string;
+  jp: string;
+  color: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+export const MAP_LANDMARKS: MapLandmark[] = [
+  { id: 'scramble', label: 'Scramble', jp: '交差点', color: '#e04f3a', x: -11.4, y: SIDEWALK_HEIGHT, z: 12.2, yaw: 0.7 },
+  { id: 'denki', label: 'Denki Quarter', jp: '電器街', color: '#38bdf8', x: -12.0, y: SIDEWALK_HEIGHT, z: -14.0, yaw: 0.9 },
+  { id: 'shotengai', label: 'Shotengai Alley', jp: '商店街', color: '#f59e0b', x: 28.0, y: SIDEWALK_HEIGHT, z: -10.5, yaw: 0.0 },
+  { id: 'shrine', label: 'Akari Shrine', jp: '灯り神社', color: '#ef4444', x: 9.8, y: SIDEWALK_HEIGHT, z: 28.0, yaw: Math.PI * 0.5 },
+  { id: 'plaza', label: 'Mizuho Plaza', jp: '瑞穂広場', color: '#22c55e', x: -16.5, y: SIDEWALK_HEIGHT, z: 23.0, yaw: 0.9 },
+  { id: 'repair', label: 'Garage', jp: '修理工房', color: '#eab308', x: -64.0, y: SIDEWALK_HEIGHT, z: 38.0, yaw: 0.4 },
+  { id: 'boutique', label: 'Boutique', jp: '洋品銀', color: '#f472b6', x: -28.0, y: SIDEWALK_HEIGHT, z: 62.0, yaw: 0.0 },
+  { id: 'koban', label: 'Koban', jp: '交番', color: '#60a5fa', x: 64.0, y: SIDEWALK_HEIGHT, z: -22.0, yaw: 1.55 },
+];
+
 export const DISTRICTS: DistrictInfo[] = [
   {
     id: 'scramble',

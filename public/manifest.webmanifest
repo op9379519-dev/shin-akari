@@ -1,0 +1,9 @@
+{
+  "name": "SHIN-AKARI",
+  "short_name": "Shin-Akari",
+  "description": "Fictional Tokyo-inspired open-world 3D action game",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d1220",
+  "theme_color": "#0d1220"
+}

@@ -15,6 +15,7 @@ export class InputManager {
   private jumpQueued = false;
   private pauseQueued = false;
   private camPresetQueued = false;
+  private mapToggleQueued = false;
 
   // Touch inputs updated from virtual HUD controls
   private touchMoveX = 0;
@@ -150,6 +151,12 @@ export class InputManager {
         this.pauseQueued = true;
         e.preventDefault();
       }
+      return;
+    }
+
+    if (code === 'KeyM' || lowerKey === 'm') {
+      this.mapToggleQueued = true;
+      e.preventDefault();
       return;
     }
 
@@ -345,6 +352,7 @@ export class InputManager {
       jumpHeld: this.enabled && (this.keys.has('Space') || this.touchJumpHeld || gp.jumpHeld),
       pausePressed: this.pauseQueued,
       cameraPresetPressed: this.enabled && this.camPresetQueued,
+      mapTogglePressed: this.mapToggleQueued,
       activeDevice: this.activeDevice,
     };
 
@@ -354,6 +362,7 @@ export class InputManager {
     this.jumpQueued = false;
     this.pauseQueued = false;
     this.camPresetQueued = false;
+    this.mapToggleQueued = false;
 
     return state;
   }

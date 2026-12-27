@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
+import type { LoadedAssets } from '../engine/assets.ts';
 import type { PhysicsWorld } from '../engine/physics.ts';
 import type { CharacterId, InputState } from '../engine/types.ts';
 import { CharacterModel } from './character.ts';
@@ -15,7 +16,7 @@ export class PlayerController {
   readonly controller: RAPIER.KinematicCharacterController;
   readonly position = new THREE.Vector3();
 
-  private facingYaw = Math.PI * 0.22; // matches camera initial look down Scramble Crossing
+  private facingYaw = Math.PI * 0.78; // face into the Scramble Crossing at start
   private velX = 0;
   private velZ = 0;
   private velY = 0;
@@ -35,13 +36,20 @@ export class PlayerController {
   private readonly gravity = 20.5;
   private readonly jumpSpeed = 7.6;
 
-  constructor(physics: PhysicsWorld, spawnX: number, spawnY: number, spawnZ: number, charId: CharacterId) {
+  constructor(
+    physics: PhysicsWorld,
+    spawnX: number,
+    spawnY: number,
+    spawnZ: number,
+    charId: CharacterId,
+    assets: LoadedAssets,
+  ) {
     const ch = physics.createCharacter(spawnX, spawnY, spawnZ, CAPSULE_RADIUS, CAPSULE_HALF_HEIGHT);
     this.body = ch.body;
     this.collider = ch.collider;
     this.controller = ch.controller;
 
-    this.model = new CharacterModel(charId);
+    this.model = new CharacterModel(charId, assets);
     this.position.set(spawnX, spawnY, spawnZ);
     this.model.group.position.copy(this.position);
     this.model.group.rotation.y = this.facingYaw;
@@ -53,6 +61,15 @@ export class PlayerController {
 
   get horizontalSpeed(): number {
     return this.currentSpeed;
+  }
+
+  get yaw(): number {
+    return this.facingYaw;
+  }
+
+  setFacingYaw(yaw: number): void {
+    this.facingYaw = yaw;
+    this.model.group.rotation.y = yaw;
   }
 
   setCharacter(id: CharacterId): void {

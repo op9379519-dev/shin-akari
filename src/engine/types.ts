@@ -2,7 +2,7 @@ export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export type CharacterId = 'female' | 'male';
 
-export type GameMode = 'loading' | 'title' | 'playing' | 'paused';
+export type GameMode = 'loading' | 'intro' | 'title' | 'playing' | 'paused';
 
 export type InputDevice = 'keyboard' | 'gamepad' | 'touch';
 
@@ -24,6 +24,7 @@ export interface GraphicsPreset {
   pointLightLimit: number;
   enableOverheadWires: boolean;
   enableDetailProps: boolean;
+  useHdriEnv: boolean;
   wetAsphaltSheen: number;
   exposure: number;
 }
@@ -48,6 +49,7 @@ export interface InputState {
   jumpHeld: boolean;
   pausePressed: boolean;
   cameraPresetPressed: boolean;
+  mapTogglePressed: boolean;
   activeDevice: InputDevice;
 }
 
@@ -65,6 +67,7 @@ export interface TelemetrySnapshot {
   fps: number;
   districtName: string;
   districtJp: string;
+  yawRad: number;
   yawDeg: number;
   speedMs: number;
   grounded: boolean;
@@ -72,5 +75,6 @@ export interface TelemetrySnapshot {
   playerX: number;
   playerZ: number;
   playerY: number;
+  playerYaw: number;
   pointerLocked: boolean;
 }

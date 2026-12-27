@@ -14,8 +14,8 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     shadows: false,
     shadowMapSize: 512,
     softShadows: false,
-    fogNear: 48,
-    fogFar: 175,
+    fogNear: 55,
+    fogFar: 185,
     useBloom: false,
     bloomStrength: 0,
     bloomThreshold: 1.2,
@@ -24,19 +24,20 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     pointLightLimit: 0,
     enableOverheadWires: false,
     enableDetailProps: false,
+    useHdriEnv: false,
     wetAsphaltSheen: 0.0,
-    exposure: 1.18,
+    exposure: 1.12,
   },
   medium: {
     quality: 'medium',
     label: 'Medium',
-    maxPixelRatio: 1.5,
+    maxPixelRatio: 1.4,
     antialias: true,
     shadows: true,
     shadowMapSize: 1024,
-    softShadows: false,
-    fogNear: 68,
-    fogFar: 235,
+    softShadows: true,
+    fogNear: 78,
+    fogFar: 245,
     useBloom: false,
     bloomStrength: 0,
     bloomThreshold: 1.0,
@@ -45,29 +46,31 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPreset> = {
     pointLightLimit: 8,
     enableOverheadWires: true,
     enableDetailProps: true,
-    wetAsphaltSheen: 0.35,
-    exposure: 1.15,
+    useHdriEnv: true,
+    wetAsphaltSheen: 0.38,
+    exposure: 1.08,
   },
   high: {
     quality: 'high',
     label: 'High',
-    maxPixelRatio: 2.0,
+    maxPixelRatio: 1.85,
     antialias: true,
     shadows: true,
     shadowMapSize: 2048,
     softShadows: true,
-    fogNear: 82,
-    fogFar: 295,
+    fogNear: 94,
+    fogFar: 320,
     useBloom: true,
-    bloomStrength: 0.28,
-    bloomThreshold: 0.92,
-    bloomRadius: 0.42,
+    bloomStrength: 0.22,
+    bloomThreshold: 0.96,
+    bloomRadius: 0.38,
     enablePointLights: true,
-    pointLightLimit: 18,
+    pointLightLimit: 16,
     enableOverheadWires: true,
     enableDetailProps: true,
-    wetAsphaltSheen: 0.72,
-    exposure: 1.1,
+    useHdriEnv: true,
+    wetAsphaltSheen: 0.68,
+    exposure: 1.04,
   },
 };
 
@@ -75,7 +78,7 @@ export interface SkyLightingRig {
   hemiLight: THREE.HemisphereLight;
   sunLight: THREE.DirectionalLight;
   rimLight: THREE.DirectionalLight;
-  fog: THREE.Fog;
+  fog: THREE.FogExp2;
 }
 
 export function detectDefaultQuality(): GraphicsQuality {
@@ -83,9 +86,9 @@ export function detectDefaultQuality(): GraphicsQuality {
     typeof window !== 'undefined' &&
     (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1);
   const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
-  if (isTouch && cores <= 6) return 'medium';
   if (cores <= 2) return 'low';
-  return 'high';
+  if (isTouch) return 'medium';
+  return 'medium';
 }
 
 export class GraphicsEngine {
@@ -102,6 +105,11 @@ export class GraphicsEngine {
   private wireGroups: THREE.Object3D[] = [];
   private roadMaterials: THREE.MeshStandardMaterial[] = [];
 
+  private pmremGenerator: THREE.PMREMGenerator;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private skyDome: THREE.Mesh;
+  private skyEquirect: THREE.Texture | null = null;
+
   constructor(canvas: HTMLCanvasElement, initialQuality: GraphicsQuality) {
     this.currentPreset = GRAPHICS_PRESETS[initialQuality];
 
@@ -114,74 +122,100 @@ export class GraphicsEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = this.currentPreset.shadows;
-    this.renderer.shadowMap.type = this.currentPreset.softShadows
-      ? THREE.PCFSoftShadowMap
-      : THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    this.pmremGenerator.compileEquirectangularShader();
 
     this.scene = new THREE.Scene();
-    // Blue-hour Tokyo twilight sky tint with rich horizon glow
-    this.scene.background = new THREE.Color('#192238');
-
-    const fog = new THREE.Fog('#1f2842', this.currentPreset.fogNear, this.currentPreset.fogFar);
+    this.scene.background = new THREE.Color('#1d2a44');
+    // Subtle atmospheric dusk aerial perspective so towers recede naturally
+    const fog = new THREE.FogExp2('#26324c', 0.0052);
     this.scene.fog = fog;
 
     this.camera = new THREE.PerspectiveCamera(
-      58,
+      56,
       Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
       0.15,
-      460,
+      520,
     );
 
-    // Rich blue-hour atmosphere so architecture, street poles, and neon signage all read vividly
-    const hemiLight = new THREE.HemisphereLight('#8fb5ea', '#453a4d', 1.15);
+    // Rich golden-to-blue twilight key light + cool sky fill for crisp realistic contrast
+    const hemiLight = new THREE.HemisphereLight('#8cb2e6', '#382e40', 0.88);
     this.scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight('#ffc08c', 1.55);
-    sunLight.position.set(58, 76, 44);
+    const sunLight = new THREE.DirectionalLight('#ffb67a', 1.75);
+    sunLight.position.set(64, 72, 48);
     sunLight.castShadow = this.currentPreset.shadows;
     sunLight.shadow.mapSize.set(
       this.currentPreset.shadowMapSize,
       this.currentPreset.shadowMapSize,
     );
-    sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 260;
-    const d = 96;
+    sunLight.shadow.camera.near = 12;
+    sunLight.shadow.camera.far = 250;
+    const d = 88;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
-    sunLight.shadow.bias = -0.0005;
-    sunLight.shadow.normalBias = 0.035;
+    sunLight.shadow.bias = -0.00045;
+    sunLight.shadow.normalBias = 0.032;
+    sunLight.shadow.radius = 3.2; // soft realistic penumbra
     this.scene.add(sunLight);
     this.scene.add(sunLight.target);
 
-    // Cool twilight sky rim light from opposite side for crisp character & building silhouettes
-    const rimLight = new THREE.DirectionalLight('#7eafe8', 0.85);
-    rimLight.position.set(-70, 42, -55);
+    // Cool sky back-rim light separating characters and rooflines from background towers
+    const rimLight = new THREE.DirectionalLight('#7cb2f0', 0.72);
+    rimLight.position.set(-72, 44, -56);
     this.scene.add(rimLight);
 
     this.lighting = { hemiLight, sunLight, rimLight, fog };
 
-    // Subtle procedural sky dome with horizon sunset band
-    this.scene.add(this.createTwilightSkyDome());
+    // Fallback twilight dome (used on Low preset or while HDRI isn't loaded)
+    this.skyDome = this.createTwilightSkyDome();
+    this.scene.add(this.skyDome);
 
-    // Build composer once; toggle its use based on preset
     this.initComposer();
     this.applyPreset(initialQuality);
   }
 
+  /** Attach loaded Poly Haven CC0 HDRI for real sky background and PBR glass/asphalt reflections */
+  setEnvironmentHdri(equirect: THREE.Texture | null): void {
+    if (!equirect) return;
+    this.skyEquirect = equirect;
+    this.envRenderTarget?.dispose();
+    this.envRenderTarget = this.pmremGenerator.fromEquirectangular(equirect);
+    this.syncEnvironmentMode();
+  }
+
+  private syncEnvironmentMode(): void {
+    const useHdr = this.currentPreset.useHdriEnv && this.envRenderTarget && this.skyEquirect;
+    if (useHdr) {
+      this.scene.environment = this.envRenderTarget!.texture;
+      this.scene.environmentIntensity = 0.46;
+      this.scene.background = this.skyEquirect;
+      this.scene.backgroundIntensity = 0.48;
+      this.scene.backgroundBlurriness = 0.025;
+      this.skyDome.visible = false;
+    } else {
+      this.scene.environment = null;
+      this.scene.background = new THREE.Color('#1d2a44');
+      this.skyDome.visible = true;
+    }
+  }
+
   private createTwilightSkyDome(): THREE.Mesh {
-    const geo = new THREE.SphereGeometry(390, 32, 20);
+    const geo = new THREE.SphereGeometry(420, 32, 20);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
       uniforms: {
-        topColor: { value: new THREE.Color('#13203b') },
-        midColor: { value: new THREE.Color('#273b66') },
-        horizonColor: { value: new THREE.Color('#5a435d') },
-        glowColor: { value: new THREE.Color('#c87662') },
-        sunDir: { value: new THREE.Vector3(0.55, 0.14, 0.82).normalize() },
+        topColor: { value: new THREE.Color('#162647') },
+        midColor: { value: new THREE.Color('#2f4a78') },
+        horizonColor: { value: new THREE.Color('#7a586b') },
+        glowColor: { value: new THREE.Color('#e08a67') },
+        sunDir: { value: new THREE.Vector3(0.58, 0.16, 0.8).normalize() },
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorldPos;
@@ -200,11 +234,11 @@ export class GraphicsEngine {
         varying vec3 vWorldPos;
         void main() {
           float h = clamp(vWorldPos.y, 0.0, 1.0);
-          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.24, h));
-          col = mix(col, topColor, smoothstep(0.22, 0.88, h));
+          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.25, h));
+          col = mix(col, topColor, smoothstep(0.24, 0.9, h));
           float sunDot = max(dot(normalize(vWorldPos), sunDir), 0.0);
-          float band = pow(1.0 - h, 5.0) * (0.28 + 0.72 * pow(sunDot, 3.0));
-          col += glowColor * band * 0.55;
+          float band = pow(1.0 - h, 4.2) * (0.3 + 0.7 * pow(sunDot, 3.0));
+          col += glowColor * band * 0.65;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -264,9 +298,8 @@ export class GraphicsEngine {
   private syncRoadSheen(): void {
     const sheen = this.currentPreset.wetAsphaltSheen;
     for (const mat of this.roadMaterials) {
-      // Wet city tarmac sheen on High/Medium vs matte on Low
-      mat.roughness = THREE.MathUtils.lerp(0.88, 0.34, sheen);
-      mat.metalness = THREE.MathUtils.lerp(0.04, 0.24, sheen);
+      mat.roughness = THREE.MathUtils.lerp(0.92, 0.36, sheen);
+      mat.metalness = THREE.MathUtils.lerp(0.03, 0.2, sheen);
       mat.needsUpdate = true;
     }
   }
@@ -300,9 +333,9 @@ export class GraphicsEngine {
     }
     this.renderer.shadowMap.needsUpdate = true;
 
-    this.lighting.fog.near = p.fogNear;
-    this.lighting.fog.far = p.fogFar;
-    this.camera.far = p.fogFar + 180;
+    this.lighting.fog.density =
+      quality === 'low' ? 0.0085 : quality === 'medium' ? 0.0056 : 0.0042;
+    this.camera.far = p.fogFar + 200;
     this.camera.updateProjectionMatrix();
 
     if (this.bloomPass) {
@@ -316,6 +349,7 @@ export class GraphicsEngine {
       this.composer.setSize(window.innerWidth, window.innerHeight);
     }
 
+    this.syncEnvironmentMode();
     this.syncPointLightVisibility();
     for (const g of this.detailGroups) {
       g.visible = p.enableDetailProps;
@@ -326,15 +360,15 @@ export class GraphicsEngine {
     this.syncRoadSheen();
   }
 
-  /** Keep shadow frustum anchored around the player for crisp shadows everywhere */
+  /** Keep shadow frustum anchored around the player/camera focus for crisp soft shadows everywhere */
   updateShadowFocus(x: number, z: number): void {
     if (!this.currentPreset.shadows) return;
     const sun = this.lighting.sunLight;
-    const snap = 4; // snap to texel-friendly grid to eliminate shadow swimming
+    const snap = 4;
     const fx = Math.round(x / snap) * snap;
     const fz = Math.round(z / snap) * snap;
     sun.target.position.set(fx, 0, fz);
-    sun.position.set(fx + 52, 74, fz + 40);
+    sun.position.set(fx + 54, 68, fz + 42);
   }
 
   resize(): void {
@@ -363,6 +397,8 @@ export class GraphicsEngine {
   }
 
   dispose(): void {
+    this.envRenderTarget?.dispose();
+    this.pmremGenerator.dispose();
     this.composer?.dispose();
     this.renderer.dispose();
   }
